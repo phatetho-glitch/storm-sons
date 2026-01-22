@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Dominator 3 – Intercept Simulator</title>
+<style>
+body{margin:0;overflow:hidden;background:#8fb6d9}
+#ui{position:fixed;top:12px;left:12px;color:#e6f2e6;font-family:monospace;background:rgba(20,25,30,.8);padding:12px;border:2px solid #3a8f3a}
+button{cursor:pointer;margin-top:6px}
+#menu,#shop{
+ position:fixed;inset:0;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;
+ background:linear-gradient(#2b3a4a,#0f141a);
+ color:#e6f2e6;font-family:monospace;z-index:10
+}
+.card{border:2px solid #3a8f3a;padding:12px;margin:8px;width:260px;text-align:center}
+</style>
+</head>
+<body>
+
+<div id="menu">
+<h1>DOMINATOR 3</h1>
+<p>Main Menu</p>
+<button id="playBtn">START GAME</button>
+<button id="shopBtn">GARAGE</button>
+</div>
+
+<div id="shop" style="display:none">
+<h2>Garage</h2>
+<p>Coins: <span id="shopCoins">0</span></p>
+
+<div class="card">
+<b>Standard Dominator</b><br>
+Balanced vehicle<br>
+Cost: FREE<br>
+<button disabled>Owned</button>
+</div>
+
+<div class="card">
+<b>Dominator X</b><br>
+Stronger spikes<br>
+Cost: 50 coins<br>
+<button id="buyX">Buy</button>
+</div>
+
+<button id="backBtn">Back</button>
+</div>
+
+<div id="ui" style="display:none">
+Speed: <span id="speed">0</span> mph<br>
+Wind: <span id="wind">0</span> mph<br>
+EF: <span id="ef">0</span><br>
+Altitude: <span id="alt">0</span> ft<br>
+Intercepts: <span id="score">0</span><br>
+Coins: <span id="coins">0</span><br>
+<button id="deploy">SPIKES: OFF (E)</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+<script>
+/* ===== DOM ===== */
+const menu=document.getElementById('menu');
+const shop=document.getElementById('shop');
+const playBtn=document.getElementById('playBtn');
+const shopBtn=document.getElementById('shopBtn');
+const backBtn=document.getElementById('backBtn');
+const shopCoins=document.getElementById('shopCoins');
+const buyX=document.getElementById('buyX');
+
+const ui=document.getElementById('ui');
+const speedEl=document.getElementById('speed');
+const windEl=document.getElementById('wind');
+const efEl=document.getElementById('ef');
+const altEl=document.getElementById('alt');
+const scoreEl=document.getElementById('score');
+const coinsEl=document.getElementById('coins');
+const deploy=document.getElementById('deploy');
+
+/* ===== STATE ===== */
+let gameStarted=false;
+let deployed=false;
+let speed=0,alt=0;
+let coins=0,score=0;
+let spikeCap=210;
+
+/* ===== MENU / SHOP ===== */
+shopBtn.onclick=()=>{
+ menu.style.display='none';
+ shop.style.display='flex';
+ shopCoins.textContent=coins;
+};
+
+backBtn.onclick=()=>{
+ shop.style.display='none';
+ menu.style.display='flex';
+};
+
+buyX.onclick=()=>{
+ if(coins>=50){
+  coins-=50;
+  spikeCap=260;
+  buyX.textContent="Owned";
+  buyX.disabled=true;
+  shopCoins.textContent=coins;
+ }
+};
+
+playBtn.onclick=()=>{
+ menu.style.display='none';
+ ui.style.display='block';
+ gameStarted=true;
+};
+
+/* ===== THREE ===== */
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x4b5f73);
+scene.fog=new THREE.Fog(0x1a1a1a,100,700);
+
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,5000);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9fb4c9,0x1f2a1f,1));
+
+const ground=new THREE.Mesh(
+ new THREE.PlaneGeometry(6000,6000),
+ new THREE.MeshStandardMaterial({color:0x245c24})
+);
+ground.rotation.x=-Math.PI/2;
+scene.add(ground);
+
+/* ===== VEHICLE ===== */
+const dom=new THREE.Group();
+const body=new THREE.Mesh(
+ new THREE.BoxGeometry(2,1,4),
+ new THREE.MeshStandardMaterial({color:0xbb2222})
+);
+body.position.y=.5;
+dom.add(body);
+scene.add(dom);
+
+/* ===== TORNADO ===== */
+let tornado,torVel;
+function spawnTornado(){
+ if(tornado) scene.remove(tornado);
+ tornado=new THREE.Mesh(
+  new THREE.CylinderGeometry(45,40,120,48,1,true),
+  new THREE.MeshStandardMaterial({color:0x050505,side:THREE.DoubleSide})
+ );
+ tornado.position.set((Math.random()-.5)*1200,60,(Math.random()-.5)*1200);
+ torVel=new THREE.Vector2((Math.random()-.5)*0.25,(Math.random()-.5)*0.25);
+ scene.add(tornado);
+}
+spawnTornado();
+
+/* ===== INPUT ===== */
+const keys={};
+addEventListener('keydown',e=>{
+ keys[e.key]=true;
+ if(e.key==='e'||e.key==='E') toggleDeploy();
+});
+addEventListener('keyup',e=>keys[e.key]=false);
+
+function toggleDeploy(){
+ deployed=!deployed;
+ deploy.textContent=`SPIKES: ${deployed?'ON':'OFF'} (E)`;
+}
+
+/* ===== LOOP ===== */
+function loop(){
+ requestAnimationFrame(loop);
+ if(!gameStarted) return;
+
+ if(!deployed){
+  if(keys.w) speed+=.04;
+  if(keys.s) speed-=.03;
+  if(keys.a) dom.rotation.y+=.05;
+  if(keys.d) dom.rotation.y-=.05;
+ }
+
+ speed*=.95;
+ dom.position.x-=Math.sin(dom.rotation.y)*speed;
+ dom.position.z-=Math.cos(dom.rotation.y)*speed;
+
+ tornado.position.x+=torVel.x;
+ tornado.position.z+=torVel.y;
+
+ const dx=tornado.position.x-dom.position.x;
+ const dz=tornado.position.z-dom.position.z;
+ const dist=Math.hypot(dx,dz);
+
+ let wind=Math.max(0,300-dist*3);
+ if(deployed) wind=Math.min(wind,spikeCap);
+
+ efEl.textContent=Math.min(5,Math.floor(wind/70));
+
+ if(wind<30 && dist<120){
+  coins+=10;
+  score++;
+  coinsEl.textContent=coins;
+  spawnTornado();
+ }
+
+ speedEl.textContent=(Math.abs(speed)*250).toFixed(0);
+ windEl.textContent=wind.toFixed(0);
+ altEl.textContent=0;
+ scoreEl.textContent=score;
+
+ camera.position.lerp(new THREE.Vector3(dom.position.x,10,dom.position.z+18),0.08);
+ camera.lookAt(dom.position);
+ renderer.render(scene,camera);
+}
+loop();
+</script>
+</body>
+</html>
